@@ -1,0 +1,31 @@
+name: Build & Verify Services
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-smoke-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build dotnet-core image
+        run: docker build -t dotnet-core:ci ./services/dotnet-core
+
+      - name: Build fastapi-rag image
+        run: docker build -t fastapi-rag:ci ./services/fastapi-rag
+
+      - name: Smoke test service health endpoints
+        run: |
+          docker network create ci-net
+          docker run -d --name dotnet-core --network ci-net dotnet-core:ci
+          docker run -d --name fastapi-rag --network ci-net -e DOTNET_SERVICE_URL=http://dotnet-core:8080 -p 8000:8000 fastapi-rag:ci
+          sleep 4
+          curl -f http://localhost:8000/health
+          curl -f -X POST http://localhost:8000/query \
+            -H "Content-Type: application/json" \
+            -d '{"prompt":"ci smoke test"}'
