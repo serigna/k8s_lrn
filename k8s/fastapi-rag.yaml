@@ -1,0 +1,58 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: fastapi-rag
+  namespace: ai-platform
+  labels:
+    app: fastapi-rag
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: fastapi-rag
+  template:
+    metadata:
+      labels:
+        app: fastapi-rag
+    spec:
+      containers:
+        - name: fastapi-rag
+          image: fastapi-rag:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DOTNET_SERVICE_URL
+              value: "http://dotnet-core:8080"
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: fastapi-rag
+  namespace: ai-platform
+spec:
+  selector:
+    app: fastapi-rag
+  ports:
+    - protocol: TCP
+      port: 8000
+      targetPort: 8000
