@@ -1,0 +1,51 @@
+---
+- name: Bootstrap single-node k3s cluster
+  hosts: k3s_server
+  become: true
+  tasks:
+    - name: Install prerequisite packages
+      ansible.builtin.apt:
+        name:
+          - curl
+          - open-iscsi
+        state: present
+        update_cache: true
+
+    - name: Install k3s server
+      ansible.builtin.shell: |
+        curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="server \
+          --tls-san {{ ansible_host }} \
+          --write-kubeconfig-mode 644" sh -
+      args:
+        creates: /usr/local/bin/k3s
+
+    - name: Wait for k3s node to become Ready
+      ansible.builtin.command: k3s kubectl get nodes
+      register: k3s_nodes
+      until: "'Ready' in k3s_nodes.stdout"
+      retries: 12
+      delay: 5
+      changed_when: false
+
+    - name: Ensure ~/.kube directory exists for exdeboi
+      ansible.builtin.file:
+        path: /home/exdeboi/.kube
+        state: directory
+        owner: exdeboi
+        group: exdeboi
+        mode: '0700'
+
+    - name: Copy kubeconfig to /home/exdeboi/.kube/config
+      ansible.builtin.copy:
+        src: /etc/rancher/k3s/k3s.yaml
+        dest: /home/exdeboi/.kube/config
+        remote_src: true
+        owner: exdeboi
+        group: exdeboi
+        mode: '0600'
+
+    - name: Point kubeconfig server address to 10.0.0.76
+      ansible.builtin.replace:
+        path: /home/exdeboi/.kube/config
+        regexp: '127\.0\.0\.1'
+        replace: "{{ ansible_host }}"
